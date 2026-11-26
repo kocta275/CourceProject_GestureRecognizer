@@ -1,0 +1,18 @@
+project/
+├── mlp_cnn.py
+├── compare_results.json
+├── fig_compare.png
+├── gesture_classifier.py
+├── train_mlp.py
+├── extract_keypoints.py
+├── convert_tflite.py
+├── processed/
+│   ├── X.npy
+│   └── y.npy
+├── assets/
+│   ├── hand_landmarker.task
+│   └── gesture_mlp.tflite
+├── test_sequences/
+    ├── stop/   *.jpg  (≥10)
+    ├── like/   *.jpg  (≥10)
+    └── peace/  *.jpg  (≥10)
