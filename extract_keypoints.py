@@ -7,7 +7,6 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from tqdm import tqdm
 
-# ==================================
 DATASET_ROOT = "hagrid_120k"
 ANN_DIR = "ann_train_val"
 OUTPUT_DIR = "processed"
@@ -21,7 +20,6 @@ GESTURES = {
 
 NUM_LANDMARKS = 21
 CROP_PADDING = 1.8
-# ============================================
 
 base_options = python.BaseOptions(model_asset_path=MODEL_PATH)
 options = vision.HandLandmarkerOptions(
@@ -32,22 +30,10 @@ options = vision.HandLandmarkerOptions(
 )
 landmarker = vision.HandLandmarker.create_from_options(options)
 
-
-# ============================================================
-# Нормалізація
-# ============================================================
 def normalize_landmarks(landmarks_xyz):
-    """
-    landmarks_xyz: np.ndarray (21, 3) — x, y, z у піксельних координатах.
-    Повертає (63,) інваріантно до зсуву та масштабу руки.
-    """
     pts = landmarks_xyz.astype(np.float64).copy()
-
-    # 1. Зсув: зап'ясток (точка 0) у початок координат
     wrist = pts[0]
     pts = pts - wrist
-
-    # 2. Масштаб: відстань від зап'ястка до основи середнього пальця (точка 9)
     scale = np.linalg.norm(pts[9])
     if scale < 1e-6:
         scale = 1.0
@@ -57,7 +43,6 @@ def normalize_landmarks(landmarks_xyz):
 
 
 def extract_landmarks(image):
-    """Повертає (63,) нормалізованих координат або None."""
     image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
     result = landmarker.detect(mp_image)
@@ -67,14 +52,12 @@ def extract_landmarks(image):
 
     h, w = image.shape[:2]
     hand = result.hand_landmarks[0]
-    # Переводимо в пікселі
     pts = np.array([[lm.x * w, lm.y * h, lm.z * w] for lm in hand],
                    dtype=np.float64)
     return normalize_landmarks(pts)
 
 
 def crop_bbox(image, bbox):
-    """Квадратний кроп по bbox із запасом CROP_PADDING."""
     h, w = image.shape[:2]
     x, y, bw, bh = bbox
 
@@ -92,21 +75,28 @@ def crop_bbox(image, bbox):
     return image[y1:y2, x1:x2]
 
 
+def get_user_id(filename, ann):
+    for key in ("user_id", "session_id", "uid"):
+        if key in ann and ann[key] is not None:
+            return str(ann[key])
+    return f"file_{hash(filename) & 0xffffffff}"
+
+
 def process_gesture(gesture_name, config):
     folder_path = os.path.join(DATASET_ROOT, config["folder"])
     ann_path = os.path.join(ANN_DIR, config["ann"])
 
     if not os.path.isdir(folder_path):
         print(f"  Помилка: папку не знайдено — {folder_path}")
-        return [], []
+        return [], [], [], []
     if not os.path.isfile(ann_path):
         print(f"  Помилка: Анотація не знайдена — {ann_path}")
-        return [], []
+        return [], [], [], []
 
     with open(ann_path, 'r') as f:
         annotations = json.load(f)
 
-    X_list, y_list = [], []
+    X_list, y_list, users_list, files_list = [], [], [], []
     skipped_no_hand = 0
     skipped_no_bbox = 0
     skipped_missing_file = 0
@@ -151,6 +141,8 @@ def process_gesture(gesture_name, config):
 
         X_list.append(landmarks)
         y_list.append(config["class_id"])
+        users_list.append(get_user_id(filename, ann))
+        files_list.append(filename)
 
     total = len(X_list) + skipped_no_hand + skipped_no_bbox + skipped_missing_file
     if total > 0:
@@ -159,31 +151,39 @@ def process_gesture(gesture_name, config):
               f"({found_pct:.1f}%) | "
               f"без руки={skipped_no_hand}, без bbox={skipped_no_bbox}, "
               f"немає файлу={skipped_missing_file}")
-    return X_list, y_list
+    return X_list, y_list, users_list, files_list
 
 
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    all_X, all_y = [], []
+    all_X, all_y, all_users, all_files = [], [], [], []
 
     for gesture_name, config in GESTURES.items():
         print(f"\nОбробка жесту: {gesture_name}")
-        X_part, y_part = process_gesture(gesture_name, config)
+        X_part, y_part, u_part, f_part = process_gesture(gesture_name, config)
         all_X.extend(X_part)
         all_y.extend(y_part)
+        all_users.extend(u_part)
+        all_files.extend(f_part)
 
     landmarker.close()
 
     X = np.array(all_X, dtype=np.float32)
     y = np.array(all_y, dtype=np.int64)
+    users = np.array(all_users, dtype=object)
+    files = np.array(all_files, dtype=object)
 
     np.save(os.path.join(OUTPUT_DIR, "X.npy"), X)
     np.save(os.path.join(OUTPUT_DIR, "y.npy"), y)
+    np.save(os.path.join(OUTPUT_DIR, "users.npy"), users, allow_pickle=True)
+    np.save(os.path.join(OUTPUT_DIR, "files.npy"), files, allow_pickle=True)
 
     print(f"\nГотово. Всього прикладів: {len(X)}")
     print(f"X shape: {X.shape}, y shape: {y.shape}")
+    print(f"users: {users.shape}, files: {files.shape}")
     print(f"Розподіл класів (0=stop, 1=like, 2=peace): {np.bincount(y)}")
+    print(f"Унікальних користувачів: {len(np.unique(users))}")
 
 
 if __name__ == "__main__":

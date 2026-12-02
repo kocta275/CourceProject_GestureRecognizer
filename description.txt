@@ -1,18 +1,27 @@
 project/
 ├── mlp_cnn.py
+├── prepare_images.py
 ├── compare_results.json
 ├── fig_compare.png
+├── fig_N.png
+├── ui_main_window.py
 ├── gesture_classifier.py
 ├── train_mlp.py
 ├── extract_keypoints.py
 ├── convert_tflite.py
+├── main.py
 ├── processed/
 │   ├── X.npy
 │   └── y.npy
+│   └── files.npy
+│   └── users.npy
+│   └── img_indices.npy
+│   └── X_img.npy
+│   └── y_img.npy
 ├── assets/
 │   ├── hand_landmarker.task
 │   └── gesture_mlp.tflite
 ├── test_sequences/
-    ├── stop/   *.jpg  (≥10)
-    ├── like/   *.jpg  (≥10)
-    └── peace/  *.jpg  (≥10)
+│   ├── stop/   *.jpg  (≥10)
+│   ├── like/   *.jpg  (≥10)
+│   └── peace/  *.jpg  (≥10)

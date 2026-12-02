@@ -52,11 +52,8 @@ class GestureClassifier:
             self.interpreter.set_tensor(self.input_details[0]['index'], dummy_in)
             self.interpreter.invoke()
 
-    # ============================================================
-    # Landmarks
-    # ============================================================
+
     def get_landmarks(self, bgr_image: np.ndarray):
-        """Повертає список із 21 точки (x, y, z) у піксельних координатах або None."""
         rgb_image = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_image)
         result = self.landmarker.detect(mp_image)
@@ -66,32 +63,23 @@ class GestureClassifier:
 
         h, w = bgr_image.shape[:2]
         hand = result.hand_landmarks[0]
-        return [(int(lm.x * w), int(lm.y * h), lm.z) for lm in hand]
+        return [(lm.x * w, lm.y * h, lm.z * w) for lm in hand]
 
-    def draw_skeleton(self, bgr_image: np.ndarray, landmarks) -> np.ndarray:
+    def draw_skeleton(self, bgr_image, landmarks):
         if landmarks is None:
             return bgr_image.copy()
-
         canvas = bgr_image.copy()
         for start_idx, end_idx in self.HAND_CONNECTIONS:
             x1, y1, _ = landmarks[start_idx]
             x2, y2, _ = landmarks[end_idx]
-            cv2.line(canvas, (x1, y1), (x2, y2),
-                     (0, 255, 0), thickness=3, lineType=cv2.LINE_AA)
-
+            cv2.line(canvas, (int(x1), int(y1)), (int(x2), int(y2)),
+                     (0, 255, 0), 3, cv2.LINE_AA)
         for idx, (x, y, _) in enumerate(landmarks):
-            if idx in (4, 8, 12, 16, 20, 0):
-                color, radius = (0, 0, 255), 6
-            else:
-                color, radius = (255, 0, 0), 4
-            cv2.circle(canvas, (x, y), radius, color,
-                       thickness=-1, lineType=cv2.LINE_AA)
-
+            color, radius = ((0, 0, 255), 6) if idx in (4, 8, 12, 16, 20, 0) else ((255, 0, 0), 4)
+            cv2.circle(canvas, (int(x), int(y)), radius, color, -1, cv2.LINE_AA)
         return canvas
 
-    # ============================================================
-    # Нормалізація
-    # ============================================================
+
     @staticmethod
     def normalize_landmarks(landmarks_xyz: np.ndarray) -> np.ndarray:
         pts = landmarks_xyz.astype(np.float64).copy()
@@ -103,20 +91,44 @@ class GestureClassifier:
         pts = pts / scale
         return pts.flatten().astype(np.float32)
 
-    # ============================================================
-    # Інференс одного кадру
-    # ============================================================
+
+    def _crop_around_landmarks(self, bgr_image: np.ndarray, landmarks, padding=1.8):
+        h, w = bgr_image.shape[:2]
+        xs = [p[0] for p in landmarks]
+        ys = [p[1] for p in landmarks]
+
+        cx = (min(xs) + max(xs)) / 2.0
+        cy = (min(ys) + max(ys)) / 2.0
+        bw = max(xs) - min(xs)
+        bh = max(ys) - min(ys)
+        side = max(bw, bh) * padding
+
+        x1 = max(0, int(cx - side / 2))
+        y1 = max(0, int(cy - side / 2))
+        x2 = min(w, int(cx + side / 2))
+        y2 = min(h, int(cy + side / 2))
+
+        if x2 <= x1 or y2 <= y1:
+            return None
+        return bgr_image[y1:y2, x1:x2]
+
     def classify_frame(self, bgr_image: np.ndarray) -> dict:
-        landmarks = self.get_landmarks(bgr_image)
+        rough = self.get_landmarks(bgr_image)
+        if rough is None:
+            return {"hand_found": False, "probs": None,
+                    "top_idx": None, "top_conf": 0.0}
+
+        cropped = self._crop_around_landmarks(bgr_image, rough, padding=1.8)
+        if cropped is None:
+            return {"hand_found": False, "probs": None,
+                    "top_idx": None, "top_conf": 0.0}
+
+        landmarks = self.get_landmarks(cropped)
         if landmarks is None:
             return {"hand_found": False, "probs": None,
                     "top_idx": None, "top_conf": 0.0}
 
-        h, w = bgr_image.shape[:2]
-        pts = np.array(
-            [[x, y, z * w] for (x, y, z) in landmarks],
-            dtype=np.float64,
-        )
+        pts = np.array(landmarks, dtype=np.float64)
         features = self.normalize_landmarks(pts)
 
         input_array = features.reshape(1, 63)
@@ -132,9 +144,6 @@ class GestureClassifier:
             "top_conf": float(probs[top_idx]),
         }
 
-    # ============================================================
-    # Публічний API
-    # ============================================================
     def classify(self, bgr_image: np.ndarray) -> dict:
         frame = self.classify_frame(bgr_image)
         if not frame["hand_found"]:

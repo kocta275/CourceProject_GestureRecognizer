@@ -1,16 +1,57 @@
 {
   "mlp": {
-    "name": "MLP (landmarks)",
-    "val_acc": 0.9978418946266174,
-    "train_seconds": 6.7,
-    "infer_ms": 34.63,
+    "name": "MLP",
+    "correct": 2818,
+    "total": 2834,
+    "acc": 0.9943542695836274,
+    "infer_ms": 85.19779562950134,
+    "train_seconds": 112.1,
     "size_kb": 246.7
   },
   "cnn": {
-    "name": "CNN (64×64)",
-    "val_acc": 0.9555555582046509,
-    "train_seconds": 9.3,
-    "infer_ms": 35.34,
+    "name": "CNN",
+    "correct": 2801,
+    "total": 2834,
+    "acc": 0.9883556810162315,
+    "infer_ms": 98.1,
+    "train_seconds": 267.3,
     "size_kb": 3398.0
-  }
+  },
+  "aggregation": [
+    {
+      "n": 1,
+      "correct": 5,
+      "total": 6,
+      "acc": 0.8333333333333334,
+      "refusal": 0.16666666666666666
+    },
+    {
+      "n": 3,
+      "correct": 6,
+      "total": 6,
+      "acc": 1.0,
+      "refusal": 0.0
+    },
+    {
+      "n": 5,
+      "correct": 6,
+      "total": 6,
+      "acc": 1.0,
+      "refusal": 0.0
+    },
+    {
+      "n": 7,
+      "correct": 6,
+      "total": 6,
+      "acc": 1.0,
+      "refusal": 0.0
+    },
+    {
+      "n": 10,
+      "correct": 6,
+      "total": 6,
+      "acc": 1.0,
+      "refusal": 0.0
+    }
+  ]
 }
